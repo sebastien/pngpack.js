@@ -22,9 +22,29 @@ const ROOT_HELP = [
 	"  encode   Encode a payload into PNG bytes",
 	"  decode   Decode a payload from PNG bytes",
 	"",
+	"Shared options:",
+	"  -i, --input <input>         Input file or '-' for stdin",
+	"  -o, --output <output>       Output file or '-' for stdout",
+	"  -c, --codec <codec>         Payload codec / decode codec hint",
+	"  -k, --key <key>             Protection key",
+	"",
+	"Common encode options:",
+	"  -e, --embed <mode>          Embed mode (auto, pixels, chunks)",
+	"  -s, --source-png <path>     Source PNG for chunk embedding",
+	"  -W, --width <px>            Pixel carrier width",
+	"  -H, --height <px>           Pixel carrier height",
+	"  -z, --compression <mode>    Compression mode (none, deflate)",
+	"  -p, --protection <mode>     Protection mode (none, xor, aes-gcm)",
+	"  -m, --metadata <json>       Metadata JSON",
+	"",
 	"Global flags:",
-	"  -h, --help     Print help",
-	"  -V, --version  Print version",
+	"  -h, --help                  Print help",
+	"  -V, --version               Print version",
+	"",
+	"Examples:",
+	"  pngpack encode payload.json payload.png -c json -e pixels -W 128 -H 128",
+	"  pngpack encode payload.json embedded.png -c json -e chunks -s source.png",
+	"  pngpack decode payload.png decoded.json -c json",
 	"",
 	"Use 'pngpack help encode' or 'pngpack help decode' for command details.",
 ].join("\n");
@@ -34,21 +54,29 @@ const ENCODE_HELP = [
 	"",
 	"Usage:",
 	"  pngpack encode [options] [input] [output]",
+	"  pngpack encode --embed pixels [--width <px>] [--height <px>] [options] [input] [output]",
+	"  pngpack encode --embed chunks --source-png <path> [options] [input] [output]",
 	"",
 	"Flags:",
 	"  -i, --input <input>         Input file or '-' for stdin",
 	"  -o, --output <output>       Output file or '-' for stdout",
-	"      --codec <codec>         Payload codec (bytes, json, or registered codec)",
+	"  -c, --codec <codec>         Payload codec (bytes, json, or registered codec)",
 	"                               JSON files are auto-detected by .json extension",
-	"      --compression <mode>    Compression mode (none, deflate)",
-	"      --protection <mode>     Protection mode (none, xor, aes-gcm)",
-	"      --key <key>             Protection key",
-	"      --metadata <json>       Metadata JSON",
-	"      --embed <mode>          Embed mode (auto, pixels, chunks)",
-	"      --source-png <path>     Source PNG for chunk embedding",
-	"      --width <px>            Pixel carrier width",
-	"      --height <px>           Pixel carrier height",
+	"  -z, --compression <mode>    Compression mode (none, deflate)",
+	"  -p, --protection <mode>     Protection mode (none, xor, aes-gcm)",
+	"  -k, --key <key>             Protection key",
+	"  -m, --metadata <json>       Metadata JSON",
+	"  -e, --embed <mode>          Embed mode (auto, pixels, chunks)",
+	"  -s, --source-png <path>     Source PNG for chunk embedding",
+	"  -W, --width <px>            Pixel carrier width",
+	"  -H, --height <px>           Pixel carrier height",
 	"  -h, --help                  Print help",
+	"",
+	"Examples:",
+	"  pngpack encode payload.bin carrier.png",
+	"  pngpack encode payload.json payload.png -c json -e pixels -W 128 -H 128",
+	"  pngpack encode payload.json embedded.png -c json -e chunks -s source.png",
+	"  pngpack encode secret.bin secret.png -z deflate -p aes-gcm -k pass:demo",
 ].join("\n");
 
 const DECODE_HELP = [
@@ -60,10 +88,15 @@ const DECODE_HELP = [
 	"Flags:",
 	"  -i, --input <input>         Input file or '-' for stdin",
 	"  -o, --output <output>       Output file or '-' for stdout",
-	"      --codec <codec>         Override codec hint",
+	"  -c, --codec <codec>         Override codec hint",
 	"                               JSON files are auto-detected by .json extension",
-	"      --key <key>             Protection key",
+	"  -k, --key <key>             Protection key",
 	"  -h, --help                  Print help",
+	"",
+	"Examples:",
+	"  pngpack decode carrier.png output.bin",
+	"  pngpack decode embedded.png decoded.json -c json",
+	"  pngpack decode secret.png secret.bin -k pass:demo",
 ].join("\n");
 
 if (isEntryPoint()) {
@@ -150,39 +183,39 @@ export function parseSubcommand(command, argv) {
 			options.output = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--codec") {
+		if (arg === "-c" || arg === "--codec") {
 			options.codec = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--compression") {
+		if (arg === "-z" || arg === "--compression") {
 			options.compression = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--protection") {
+		if (arg === "-p" || arg === "--protection") {
 			options.protection = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--key") {
+		if (arg === "-k" || arg === "--key") {
 			options.key = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--metadata") {
+		if (arg === "-m" || arg === "--metadata") {
 			options.metadata = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--embed") {
+		if (arg === "-e" || arg === "--embed") {
 			options.embed = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--source-png") {
+		if (arg === "-s" || arg === "--source-png") {
 			options.sourcePng = takeValue(argv, ++i, arg);
 			continue;
 		}
-		if (arg === "--width") {
+		if (arg === "-W" || arg === "--width") {
 			options.width = parsePositiveInt(takeValue(argv, ++i, arg), arg);
 			continue;
 		}
-		if (arg === "--height") {
+		if (arg === "-H" || arg === "--height") {
 			options.height = parsePositiveInt(takeValue(argv, ++i, arg), arg);
 			continue;
 		}
@@ -321,7 +354,7 @@ function writeText(value) {
 }
 
 function writeError(error) {
-	if (error?.name === "PngErr") {
+	if (error?.name === "PngError") {
 		process.stderr.write(`${error.code}: ${error.message}\n`);
 		return;
 	}

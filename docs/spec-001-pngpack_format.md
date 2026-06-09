@@ -555,7 +555,7 @@ The implementation should distinguish at least the following failures:
 Suggested shape:
 
 ```ts
-interface PngErr extends Error {
+interface PngError extends Error {
   code:
     | "INVALID_SOURCE"
     | "INVALID_PNG"

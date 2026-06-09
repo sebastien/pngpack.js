@@ -49,8 +49,7 @@ const payload = { message: "Hello, hidden world!" }
 const key = new Uint8Array(32); // Use a cryptographically secure key in production
 crypto.getRandomValues(key);
 
-const pngBytes = await pngpack.encode(payload, {
-  codec: "json",
+const pngBytes = await pngpack(payload, {
   compression: "deflate",
   protection: "aes-gcm",
   key: key
@@ -83,17 +82,40 @@ import pngpack from "pngpack"
 
 ### API
 
-- `encode(input, options?)`: High-level encoding. Serializes input to PNG bytes.
-- `decode(source, options?)`: High-level decoding. Extracts payload from carrier PNG bytes, paths, or elements.
-- `pack(payload, options?)`: Raw container compilation (compression, encryption, header injection).
-- `unpack(container, options?)`: Raw container decompression and decryption.
-- `embedChunks(container, png, options?)`: Inserts packed container into standard PNG chunks (`pnGD`).
-- `extractChunks(png)`: Extracts container from custom PNG chunks.
-- `embedPixels(container, options?)`: Encodes packed container directly into image pixel RGBA channels.
-- `extractPixels(source)`: Extracts packed container from image pixel data.
-- `addCodec(codec)`: Registers a custom serializer/deserializer.
-- `makePng(width, height, rgba)`: Synthesizes standard PNG bytes from raw pixel data.
-- `readPng(png)`: Deconstructs standard PNG bytes into dimensions and pixel data.
+- `PngError`: Library error type with stable `code` and `message` fields.
+- `encode(input, options?)`: High-level payload to PNG encoding.
+- `decode(source, options?)`: High-level PNG or image decoding.
+- `pack(payload, options?)`: Payload to container bytes.
+- `unpack(container, options?)`: Container bytes to payload bytes.
+- `chunk(container, carrier, options?)`: Container bytes to PNG chunk carrier.
+- `unchunk(carrier)`: PNG chunk carrier to container bytes.
+- `pixel(container, options?)`: Container bytes to synthesized pixel carrier PNG.
+- `unpixel(source)`: Pixel carrier PNG or image to container bytes.
+- `png(width, height, rgba)`: RGBA bytes to PNG bytes.
+- `unpng(source)`: PNG bytes to `{ width, height, rgba }`.
+- `codec(name, encode, decode)`: Registers a custom codec.
+- `codec(name)`: Looks up a registered codec.
+
+### Default export
+
+The default export is a callable dispatcher:
+
+- `pngpack(dataOrImage, options?)`
+- `pngpack(data, image, options?)`
+
+Dispatch rules:
+
+- If a second argument is provided, `pngpack(data, image, options?)` encodes using that PNG carrier.
+- If the first argument is an image-like object, `pngpack(image, options?)` decodes.
+- If the first argument is byte-like and starts with the PNG signature, `pngpack(bytes, options?)` decodes.
+- Otherwise `pngpack(value, options?)` encodes.
+
+Attached helpers on the default export:
+
+- `pngpack.encode`, `decode`, `pack`, `unpack`, `chunk`, `unchunk`, `pixel`, `unpixel`, `png`, `unpng`, `codec`, `PngError`
+- `pngpack.chunks.encode`, `pngpack.chunks.decode`
+- `pngpack.pixels.encode`, `pngpack.pixels.decode`
+- `pngpack.png.encode`, `pngpack.png.decode`
 
 ### CLI Usage
 

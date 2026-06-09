@@ -1,0 +1,2 @@
+appenv_declare pngpack
+appenv_prepend PATH $APPENV_DIR/bin
