@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>pngpack.js - PNG Unpack Example</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: #111;
+            background: #fff;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem 1rem;
+            line-height: 1.4;
+        }
+
+        header {
+            margin-bottom: 2rem;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 1rem;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            margin: 0 0 0.25rem 0;
+        }
+
+        .subtitle {
+            color: #666;
+            margin: 0;
+            font-size: 1rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+
+        @media (min-width: 768px) {
+            .grid {
+                grid-template-columns: 250px 1fr;
+            }
+        }
+
+        .section {
+            margin-bottom: 1.5rem;
+        }
+
+        .section h2 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin: 0 0 0.75rem 0;
+            padding-bottom: 0.25rem;
+            border-bottom: 1px solid #eee;
+        }
+
+        .carrier-image {
+            max-width: 100%;
+            height: auto;
+            border: 1px solid #ddd;
+            image-rendering: pixelated;
+            display: block;
+            margin-bottom: 0.5rem;
+        }
+
+        .image-info {
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        .status {
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .metadata-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            font-family: monospace;
+        }
+
+        .metadata-table td {
+            padding: 0.35rem 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .metadata-table td:last-child {
+            text-align: right;
+            font-weight: bold;
+        }
+
+        .search-box {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #ccc;
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        .search-box:focus {
+            border-color: #111;
+        }
+
+        .data-container {
+            max-height: 450px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+            text-align: left;
+        }
+
+        th, td {
+            padding: 0.5rem;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            background: #f9f9f9;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            border-bottom: 1px solid #ddd;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .data-cell {
+            font-family: monospace;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>pngpack.js</h1>
+        <p class="subtitle">Extracting structured data directly from carrier PNG pixels</p>
+    </header>
+
+    <div class="grid">
+        <!-- Sidebar: Image and Metadata -->
+        <div>
+            <div class="section">
+                <h2>Carrier Image</h2>
+                <div class="image-info">
+                    <label for="carrierSource">Source:</label><br>
+                    <select id="carrierSource">
+                        <option value="countries.png">countries.png</option>
+                        <option value="cats.png">cats.png</option>
+                    </select>
+                    <br>
+                    <strong id="carrierName">countries.png</strong><br>
+                    Data is packed within pixel channels.
+                </div>
+                <img id="carrierImg" src="countries.png" class="carrier-image" alt="Carrier Image">
+            </div>
+
+            <div class="section">
+                <h2>Stats</h2>
+                <div id="status" class="status">Loading...</div>
+                <table class="metadata-table">
+                    <tr>
+                        <td>Embed</td>
+                        <td id="metaEmbed">-</td>
+                    </tr>
+                    <tr>
+                        <td>Codec</td>
+                        <td id="metaCodec">-</td>
+                    </tr>
+                    <tr>
+                        <td>Compress</td>
+                        <td id="metaCompression">-</td>
+                    </tr>
+                    <tr>
+                        <td>Protection</td>
+                        <td id="metaProtection">-</td>
+                    </tr>
+                    <tr>
+                        <td>Size</td>
+                        <td id="metaPayloadSize">-</td>
+                    </tr>
+                    <tr>
+                        <td>Count</td>
+                        <td id="metaCount">-</td>
+                    </tr>
+                    <tr>
+                        <td>Time</td>
+                        <td id="metaDecodeTime">-</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <!-- Main Content: Data List -->
+        <div>
+            <div class="section">
+                <h2>Decoded Data</h2>
+                <input type="text" id="searchBox" class="search-box" placeholder="Search entries..." disabled>
+                <div class="data-container">
+                    <table>
+                        <thead id="dataTableHead"></thead>
+                        <tbody id="dataTableBody">
+                            <tr>
+                                <td colspan="1" style="text-align: center; color: #666; padding: 2rem 0;">
+                                    Decoding pngpack payload...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Importmap for pngpack -->
+    <script type="importmap">
+    {
+        "imports": {
+            "pngpack": "../src/js/pngpack.js"
+        }
+    }
+    </script>
+
+    <!-- Module to handle decoding and rendering -->
+    <script type="module">
+        import pngpack from "pngpack";
+
+        const elements = {
+            status: document.getElementById("status"),
+            metaEmbed: document.getElementById("metaEmbed"),
+            metaCodec: document.getElementById("metaCodec"),
+            metaCompression: document.getElementById("metaCompression"),
+            metaProtection: document.getElementById("metaProtection"),
+            metaPayloadSize: document.getElementById("metaPayloadSize"),
+            metaCount: document.getElementById("metaCount"),
+            metaDecodeTime: document.getElementById("metaDecodeTime"),
+            searchBox: document.getElementById("searchBox"),
+            dataTableHead: document.getElementById("dataTableHead"),
+            dataTableBody: document.getElementById("dataTableBody"),
+            carrierImg: document.getElementById("carrierImg"),
+            carrierName: document.getElementById("carrierName"),
+            carrierSource: document.getElementById("carrierSource")
+        };
+
+        let allRows = [];
+        let columns = [];
+        let currentQuery = "";
+        let loadToken = 0;
+
+        elements.searchBox.addEventListener("input", handleSearch);
+        elements.carrierSource.addEventListener("change", handleSourceChange);
+
+        async function init(source = elements.carrierSource.value) {
+            const token = ++loadToken;
+            const startTime = performance.now();
+
+            elements.status.textContent = "Loading...";
+            elements.searchBox.setAttribute("disabled", "disabled");
+
+            try {
+                const decoded = await pngpack.decode(source);
+                if (token !== loadToken) {
+                    return;
+                }
+                const endTime = performance.now();
+                const decodeTimeMs = (endTime - startTime).toFixed(1);
+
+                allRows = Array.isArray(decoded.value) ? decoded.value : [];
+                columns = getColumns(allRows);
+
+                elements.carrierImg.src = source;
+                elements.carrierImg.alt = `${source} carrier image`;
+                elements.carrierName.textContent = source;
+                elements.carrierSource.value = source;
+
+                elements.status.textContent = "Success";
+                elements.metaEmbed.textContent = decoded.embed;
+                elements.metaCodec.textContent = decoded.codec;
+                elements.metaCompression.textContent = decoded.compression;
+                elements.metaProtection.textContent = decoded.protection;
+                elements.metaPayloadSize.textContent = `${decoded.payloadBytes.length}B`;
+                elements.metaCount.textContent = allRows.length;
+                elements.metaDecodeTime.textContent = `${decodeTimeMs}ms`;
+
+                elements.searchBox.removeAttribute("disabled");
+                renderCurrentView();
+
+            } catch (error) {
+                if (token !== loadToken) {
+                    return;
+                }
+                console.error("Decoding failed:", error);
+                elements.status.textContent = "Error";
+                elements.dataTableHead.innerHTML = "";
+                elements.dataTableBody.innerHTML = `
+                    <tr>
+                        <td colspan="1" style="text-align: center; color: #cc0000; padding: 2rem 0;">
+                            Decoding failed: ${escapeHtml(error.message || error)}
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+
+        function handleSourceChange(event) {
+            init(event.target.value);
+        }
+
+        function renderTable(rows) {
+            renderHeader(columns);
+
+            if (rows.length === 0) {
+                elements.dataTableBody.innerHTML = `
+                    <tr>
+                        <td colspan="${Math.max(columns.length, 1)}" style="text-align: center; color: #666; padding: 2rem 0;">
+                            No matches found
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            elements.dataTableBody.innerHTML = rows.map(renderRow).join("");
+        }
+
+        function renderCurrentView() {
+            if (!currentQuery) {
+                renderTable(allRows);
+                return;
+            }
+
+            const filtered = allRows.filter(row =>
+                columns.some((column) => String(row?.[column] ?? "").toLowerCase().includes(currentQuery))
+            );
+            renderTable(filtered);
+        }
+
+        function handleSearch(event) {
+            currentQuery = event.target.value.toLowerCase().trim();
+            renderCurrentView();
+        }
+
+        function getColumns(rows) {
+            const seen = new Set();
+            const result = [];
+
+            for (const row of rows) {
+                for (const key of Object.keys(row || {})) {
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        result.push(key);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        function renderHeader(cols) {
+            if (cols.length === 0) {
+                elements.dataTableHead.innerHTML = "";
+                return;
+            }
+
+            elements.dataTableHead.innerHTML = `
+                <tr>
+                    ${cols.map((column) => `<th>${escapeHtml(column)}</th>`).join("")}
+                </tr>
+            `;
+        }
+
+        function renderRow(row) {
+            return `
+                <tr>
+                    ${columns.map((column) => `<td class="data-cell">${renderCell(row?.[column])}</td>`).join("")}
+                </tr>
+            `;
+        }
+
+        function renderCell(value) {
+            if (value === null || value === undefined) {
+                return "";
+            }
+
+            const text = String(value);
+            if (/^https?:\/\//i.test(text)) {
+                const safe = escapeHtml(text);
+                return `<a href="${safe}" target="_blank" rel="noreferrer">${safe}</a>`;
+            }
+
+            return escapeHtml(text);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return "";
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        init();
+    </script>
+</body>
+</html>

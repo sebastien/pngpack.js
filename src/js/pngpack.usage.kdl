@@ -1,0 +1,32 @@
+name "pngpack"
+bin "pngpack"
+about "Encode and decode payloads inside PNG images"
+version "0.0.0"
+
+flag "-h --help" help="Print help"
+flag "-V --version" help="Print version"
+
+cmd "encode" help="Encode a payload into PNG bytes" {
+	arg "[input]" help="Input file or '-' for stdin"
+	arg "[output]" help="Output file or '-' for stdout"
+	flag "-i --input <input>" help="Input file or '-' for stdin"
+	flag "-o --output <output>" help="Output file or '-' for stdout"
+	flag "--codec <codec>" help="Payload codec" default="bytes"
+	flag "--compression <mode>" help="Compression mode" default="deflate"
+	flag "--protection <mode>" help="Protection mode" default="none"
+	flag "--key <key>" help="Protection key"
+	flag "--metadata <json>" help="Metadata JSON"
+	flag "--embed <mode>" help="Embed mode" default="auto"
+	flag "--source-png <path>" help="Source PNG for chunk embedding"
+	flag "--width <px>" help="Pixel carrier width"
+	flag "--height <px>" help="Pixel carrier height"
+}
+
+cmd "decode" help="Decode a payload from PNG bytes" {
+	arg "[input]" help="Input file or '-' for stdin"
+	arg "[output]" help="Output file or '-' for stdout"
+	flag "-i --input <input>" help="Input file or '-' for stdin"
+	flag "-o --output <output>" help="Output file or '-' for stdout"
+	flag "--codec <codec>" help="Override codec hint"
+	flag "--key <key>" help="Protection key"
+}
