@@ -153,6 +153,19 @@ test("codec registration and lookup work", async () => {
 	assert.equal(decoded.codec, "upper-text");
 });
 
+test("salad encoder round-trips with text-initialized vector", () => {
+	const seed =
+		"Pierre Bourdieu was arguably the most important social theorist of the twentieth century. A French sociologist, he produced during his lifetime scores of empirical studies that laid the foundation for a rich theoretical program. These included studies of French colonialism in Algeria, the education system in France, new forms of state power, and the rise of autonomous artistic and scientific fields. Bourdieu’s research program was grounded in concepts such as habitus, field, forms of capital, and symbolic domination. Although most of these concepts have long historical legacies, Bourdieu elaborated conjoined them in an entirely originzal way, This Handbook assesses Pierred Bourdieu’s legacy from the standpoint of the early twenty-first century.";
+	const salad = codec.salad.make(seed);
+
+	const plain = "Hello, World! 42";
+	const enc = salad.encode(plain);
+	const dec = salad.decode(enc);
+
+	assert.equal(dec, plain);
+	assert.notEqual(enc, plain);
+});
+
 test("default export auto-encodes payload objects with options", async () => {
 	const carrier = await pngpack({ hello: "world" }, { protection: "xor", key: "key" });
 	const decoded = await decode(carrier, { key: "key" });

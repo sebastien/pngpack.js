@@ -56,6 +56,52 @@ const codecs = {
 			return JSON.parse(textDecoder.decode(v));
 		},
 	},
+	salad: {
+		// Salad is a "word salad" encode that tak
+		name: "salad",
+		STEPS: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19],
+		VECTOR: [],
+		vector(t) {
+			const r = [];
+			for (const c of t)
+				if ((c >= "A" && c <= "Z") || (c >= "a" && c <= "z"))
+					r.push(c.charCodeAt(0) - (c <= "Z" ? 65 : 97));
+			return r;
+		},
+		make(vector) {
+			const key = codecs.salad.vector(vector);
+			return {
+				encode(v) {
+					return codecs.salad.encode(key, v);
+				},
+				decode(v) {
+					return codecs.salad.decode(v, key);
+				},
+			};
+		},
+		encode(v, t, d = 1) {
+			if (t === undefined) t = codecs.salad.VECTOR;
+			const o = [];
+			let n = v.length,
+				i = t.length % n,
+				s = d >= 0 ? 1 : -1;
+			for (const c of t) {
+				if ((c >= "A" && c <= "Z") || (c >= "a" && c <= "z")) {
+					const x = c.charCodeAt(0) - (c <= "Z" ? 65 : 97);
+					o.push(
+						String.fromCharCode(
+							(c <= "Z" ? 65 : 97) + ((((x + s * (v[i] % 26)) % 26) + 26) % 26),
+						),
+					);
+				} else o.push(c);
+				i = (i + codecs.salad.STEPS[v[i] % codecs.salad.STEPS.length]) % n;
+			}
+			return o.join("");
+		},
+		decode(text, key, d = 1) {
+			return codecs.salad.encode(key, text, -d);
+		},
+	},
 };
 
 // -----------------------------------------------------------------------------
@@ -92,22 +138,29 @@ function addCodec(codec) {
 	if (!codec || typeof codec.name !== "string") {
 		throw new TypeError("Codec must have a string name");
 	}
-	if (typeof codec.encode !== "function" || typeof codec.decode !== "function") {
+	if (
+		typeof codec.encode !== "function" ||
+		typeof codec.decode !== "function"
+	) {
 		throw new TypeError("Codec must provide encode and decode functions");
 	}
 	codecs[codec.name] = codec;
 }
 
 function codec(name, encode, decode) {
-	if (arguments.length === 1) {
+	if (encode === undefined && decode === undefined) {
 		return getCodec(name);
 	}
-	if (arguments.length !== 3) {
-		throw new TypeError("codec(name) queries a codec and codec(name, encode, decode) registers one");
+	if (encode === undefined || decode === undefined) {
+		throw new TypeError(
+			"codec(name) queries a codec and codec(name, encode, decode) registers one",
+		);
 	}
 	addCodec({ name, encode, decode });
 	return getCodec(name);
 }
+
+codec.salad = codecs.salad;
 
 // Function: dims
 // Returns minimal image dimensions for `byteLength` payload bytes.
@@ -222,7 +275,12 @@ const Pack = {
 		state.embed = state.embed ?? options.embed ?? "pixels";
 		writeAscii(h, 0, MAGIC);
 		h[4] = VERSION;
-		h[5] = flags(state.codec ?? "bytes", state.compression ?? "deflate", state.protection ?? "none", state.embed);
+		h[5] = flags(
+			state.codec ?? "bytes",
+			state.compression ?? "deflate",
+			state.protection ?? "none",
+			state.embed,
+		);
 		writeU16(h, 6, HEADER_SIZE + metaBytes.length + params.length);
 		writeU32(h, 8, metaBytes.length);
 		writeU32(h, 12, v.length);
@@ -239,7 +297,10 @@ const Pack = {
 			throw new PngError("BAD_MAGIC", "Container magic mismatch");
 		}
 		if (bytes[4] !== VERSION) {
-			throw new PngError("UNSUPPORTED_VERSION", `Unsupported version ${bytes[4]}`);
+			throw new PngError(
+				"UNSUPPORTED_VERSION",
+				`Unsupported version ${bytes[4]}`,
+			);
 		}
 		const headLen = readU16(bytes, 6);
 		const metaLen = readU32(bytes, 8);
@@ -285,11 +346,19 @@ const Chunk = {
 const Pixel = {
 	async encode(v, options) {
 		const bytes = toBytes(v);
-		const size = options.width && options.height
-			? { width: options.width, height: options.height, capacity: options.width * options.height * 3 }
-			: dims(bytes.length, "rgb");
+		const size =
+			options.width && options.height
+				? {
+						width: options.width,
+						height: options.height,
+						capacity: options.width * options.height * 3,
+					}
+				: dims(bytes.length, "rgb");
 		if (size.capacity < bytes.length) {
-			throw new PngError("INSUFFICIENT_CAPACITY", "Image dimensions are too small");
+			throw new PngError(
+				"INSUFFICIENT_CAPACITY",
+				"Image dimensions are too small",
+			);
 		}
 		const rgba = new Uint8Array(size.width * size.height * 4);
 		rgba.fill(255);
@@ -323,10 +392,16 @@ const Out = {
 	async encode(v, options) {
 		if (options.output === "image-data") {
 			if (!v?.rgba) {
-				throw new PngError("INVALID_SOURCE", "ImageData output requires pixel embedding");
+				throw new PngError(
+					"INVALID_SOURCE",
+					"ImageData output requires pixel embedding",
+				);
 			}
 			if (typeof ImageData === "undefined") {
-				throw new PngError("INVALID_SOURCE", "ImageData is unavailable in this environment");
+				throw new PngError(
+					"INVALID_SOURCE",
+					"ImageData is unavailable in this environment",
+				);
 			}
 			return new ImageData(new Uint8ClampedArray(v.rgba), v.width, v.height);
 		}
@@ -370,7 +445,11 @@ async function encode(input, options = {}) {
 		embed: state.embed,
 	};
 	const pipe = state.embed === "chunks" ? chunkPipe : pixelPipe;
-	return pipe.encode(input, { ...options, metadata: meta, embed: state.embed }, state);
+	return pipe.encode(
+		input,
+		{ ...options, metadata: meta, embed: state.embed },
+		state,
+	);
 }
 
 // Function: decode
@@ -462,7 +541,11 @@ async function unpack(container, options = {}) {
 // Function: chunk
 // Embeds `container` bytes into repeated custom PNG chunks inside `carrier`.
 async function chunk(container, carrier, options = {}) {
-	return Chunk.encode(container, { ...options, sourcePng: carrier }, { metadata: options.metadata ?? null });
+	return Chunk.encode(
+		container,
+		{ ...options, sourcePng: carrier },
+		{ metadata: options.metadata ?? null },
+	);
 }
 
 // Function: unchunk
@@ -583,7 +666,9 @@ async function putChunks(container, png, metadata) {
 }
 
 async function getChunks(png) {
-	const parts = parsePng(toBytes(png)).filter((v) => v.type === CHUNK_TYPE).map((v) => v.data);
+	const parts = parsePng(toBytes(png))
+		.filter((v) => v.type === CHUNK_TYPE)
+		.map((v) => v.data);
 	if (!parts.length) {
 		throw new PngError("PAYLOAD_NOT_FOUND", "PNG payload chunks not found");
 	}
@@ -597,7 +682,10 @@ function trim(bytes) {
 		throw new PngError("PAYLOAD_NOT_FOUND", "PNG pixel payload not found");
 	}
 	if (bytes.length < at + HEADER_SIZE) {
-		throw new PngError("TRUNCATED_CONTAINER", "Pixel payload header is truncated");
+		throw new PngError(
+			"TRUNCATED_CONTAINER",
+			"Pixel payload header is truncated",
+		);
 	}
 	const len = readU16(bytes, at + 6);
 	const body = readU32(bytes, at + 12);
@@ -620,7 +708,10 @@ function rgbFromRgba(data) {
 
 function rawRgba(width, height, rgba) {
 	if (rgba.length !== width * height * 4) {
-		throw new PngError("DECODE_FAILED", "RGBA buffer length does not match dimensions");
+		throw new PngError(
+			"DECODE_FAILED",
+			"RGBA buffer length does not match dimensions",
+		);
 	}
 	const row = width * 4;
 	const bytes = new Uint8Array(height * (1 + row));
@@ -648,7 +739,8 @@ function unfilter(raw, width, height, bpp) {
 			if (type === 0) out[dst++] = byte;
 			else if (type === 1) out[dst++] = (byte + left) & 0xff;
 			else if (type === 2) out[dst++] = (byte + up) & 0xff;
-			else if (type === 3) out[dst++] = (byte + Math.floor((left + up) / 2)) & 0xff;
+			else if (type === 3)
+				out[dst++] = (byte + Math.floor((left + up) / 2)) & 0xff;
 			else if (type === 4) out[dst++] = (byte + paeth(left, up, diag)) & 0xff;
 			else throw new PngError("INVALID_PNG", `Unsupported PNG filter ${type}`);
 		}
@@ -685,7 +777,11 @@ function parsePng(bytes) {
 		if (next > bytes.length) {
 			throw new PngError("INVALID_PNG", `PNG chunk ${type} is truncated`);
 		}
-		chunks.push({ type, data: bytes.slice(start, end), crc: readU32(bytes, end) });
+		chunks.push({
+			type,
+			data: bytes.slice(start, end),
+			crc: readU32(bytes, end),
+		});
 		i = next;
 		if (type === "IEND") {
 			break;
@@ -710,7 +806,11 @@ function mkChunk(type, data) {
 	writeU32(bytes, 0, data.length);
 	writeAscii(bytes, 4, type);
 	bytes.set(data, 8);
-	writeU32(bytes, 8 + data.length, crc32(bytes.subarray(4, 8 + data.length)) >>> 0);
+	writeU32(
+		bytes,
+		8 + data.length,
+		crc32(bytes.subarray(4, 8 + data.length)) >>> 0,
+	);
 	return bytes;
 }
 
@@ -791,7 +891,8 @@ function colorBytes(color) {
 
 async function protect(bytes, mode, key) {
 	if (mode === "none") return { bytes, params: new Uint8Array(0) };
-	if (mode === "xor") return { bytes: xor(bytes, needKey(key)), params: new Uint8Array(0) };
+	if (mode === "xor")
+		return { bytes: xor(bytes, needKey(key)), params: new Uint8Array(0) };
 	if (mode === "aes-gcm") {
 		const subtle = needSubtle();
 		const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -802,7 +903,10 @@ async function protect(bytes, mode, key) {
 		params.set(iv, 1);
 		return { bytes: new Uint8Array(out), params };
 	}
-	throw new PngError("UNSUPPORTED_PROTECTION", `Unsupported protection ${mode}`);
+	throw new PngError(
+		"UNSUPPORTED_PROTECTION",
+		`Unsupported protection ${mode}`,
+	);
 }
 
 async function unprotect(bytes, mode, key, params) {
@@ -820,24 +924,35 @@ async function unprotect(bytes, mode, key, params) {
 		const subtle = needSubtle();
 		const aes = await importKey(key, subtle);
 		try {
-			return new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv }, aes, bytes));
+			return new Uint8Array(
+				await subtle.decrypt({ name: "AES-GCM", iv }, aes, bytes),
+			);
 		} catch {
 			throw new PngError("DECRYPT_FAILED", "Failed to decrypt AES-GCM payload");
 		}
 	}
-	throw new PngError("UNSUPPORTED_PROTECTION", `Unsupported protection ${mode}`);
+	throw new PngError(
+		"UNSUPPORTED_PROTECTION",
+		`Unsupported protection ${mode}`,
+	);
 }
 
 async function compress(bytes, mode) {
 	if (mode === "none") return bytes;
 	if (mode === "deflate") return zdef(bytes);
-	throw new PngError("UNSUPPORTED_COMPRESSION", `Unsupported compression ${mode}`);
+	throw new PngError(
+		"UNSUPPORTED_COMPRESSION",
+		`Unsupported compression ${mode}`,
+	);
 }
 
 async function decompress(bytes, mode) {
 	if (mode === "none") return bytes;
 	if (mode === "deflate") return zinf(bytes);
-	throw new PngError("UNSUPPORTED_COMPRESSION", `Unsupported compression ${mode}`);
+	throw new PngError(
+		"UNSUPPORTED_COMPRESSION",
+		`Unsupported compression ${mode}`,
+	);
 }
 
 async function zdef(bytes) {
@@ -868,7 +983,10 @@ async function nodeZip(bytes, method) {
 		const zlib = await import("node:zlib");
 		return new Uint8Array(zlib[method](bytes));
 	} catch {
-		throw new PngError("UNSUPPORTED_COMPRESSION", "Compression API is unavailable in this environment");
+		throw new PngError(
+			"UNSUPPORTED_COMPRESSION",
+			"Compression API is unavailable in this environment",
+		);
 	}
 }
 
@@ -899,14 +1017,23 @@ async function importKey(key, subtle) {
 	}
 	const bytes = toBytes(key);
 	if (![16, 24, 32].includes(bytes.length)) {
-		throw new PngError("MISSING_KEY", "AES-GCM key must be 16, 24, or 32 bytes when provided as raw bytes or string");
+		throw new PngError(
+			"MISSING_KEY",
+			"AES-GCM key must be 16, 24, or 32 bytes when provided as raw bytes or string",
+		);
 	}
-	return subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+	return subtle.importKey("raw", bytes, "AES-GCM", false, [
+		"encrypt",
+		"decrypt",
+	]);
 }
 
 function needSubtle() {
 	if (!globalThis.crypto?.subtle) {
-		throw new PngError("UNSUPPORTED_PROTECTION", "Web Crypto API is unavailable");
+		throw new PngError(
+			"UNSUPPORTED_PROTECTION",
+			"Web Crypto API is unavailable",
+		);
 	}
 	return globalThis.crypto.subtle;
 }
@@ -932,7 +1059,10 @@ async function toImageData(v) {
 	if (typeof ImageData !== "undefined" && v instanceof ImageData) {
 		return v;
 	}
-	if (typeof HTMLCanvasElement !== "undefined" && v instanceof HTMLCanvasElement) {
+	if (
+		typeof HTMLCanvasElement !== "undefined" &&
+		v instanceof HTMLCanvasElement
+	) {
 		const ctx = v.getContext("2d");
 		if (!ctx) {
 			throw new PngError("INVALID_SOURCE", "Canvas 2D context is unavailable");
@@ -940,7 +1070,10 @@ async function toImageData(v) {
 		return ctx.getImageData(0, 0, v.width, v.height);
 	}
 	if (typeof document === "undefined") {
-		throw new PngError("INVALID_SOURCE", "Image pixel decoding requires browser canvas support");
+		throw new PngError(
+			"INVALID_SOURCE",
+			"Image pixel decoding requires browser canvas support",
+		);
 	}
 	const { canvas, ctx, width, height } = canvasFor(v);
 	try {
@@ -948,7 +1081,10 @@ async function toImageData(v) {
 		return ctx.getImageData(0, 0, width, height);
 	} catch (error) {
 		if (String(error).toLowerCase().includes("taint")) {
-			throw new PngError("TAINTED_CANVAS", "Canvas is tainted by cross-origin data");
+			throw new PngError(
+				"TAINTED_CANVAS",
+				"Canvas is tainted by cross-origin data",
+			);
 		}
 		throw error;
 	} finally {
@@ -960,9 +1096,15 @@ async function toImageData(v) {
 function canvasFor(v) {
 	let width;
 	let height;
-	if (typeof HTMLImageElement !== "undefined" && v instanceof HTMLImageElement) {
+	if (
+		typeof HTMLImageElement !== "undefined" &&
+		v instanceof HTMLImageElement
+	) {
 		if (!v.complete) {
-			throw new PngError("INVALID_SOURCE", "HTMLImageElement is not fully loaded");
+			throw new PngError(
+				"INVALID_SOURCE",
+				"HTMLImageElement is not fully loaded",
+			);
 		}
 		width = v.naturalWidth || v.width;
 		height = v.naturalHeight || v.height;
@@ -1066,8 +1208,10 @@ function isPngBytes(v) {
 function isImageLike(v) {
 	return (
 		(typeof ImageData !== "undefined" && v instanceof ImageData) ||
-		(typeof HTMLCanvasElement !== "undefined" && v instanceof HTMLCanvasElement) ||
-		(typeof HTMLImageElement !== "undefined" && v instanceof HTMLImageElement) ||
+		(typeof HTMLCanvasElement !== "undefined" &&
+			v instanceof HTMLCanvasElement) ||
+		(typeof HTMLImageElement !== "undefined" &&
+			v instanceof HTMLImageElement) ||
 		(typeof ImageBitmap !== "undefined" && v instanceof ImageBitmap)
 	);
 }
@@ -1098,9 +1242,32 @@ function unflags(v, meta) {
 	const embedBits = (v >> 6) & 0b11;
 	return {
 		codec: codecBits === 0 ? "bytes" : codecBits === 1 ? "json" : meta?.codec,
-		compression: compBits === 0 ? "none" : compBits === 1 ? "deflate" : bad("UNSUPPORTED_COMPRESSION", `Unsupported compression flag ${compBits}`),
-		protection: protBits === 0 ? "none" : protBits === 1 ? "xor" : protBits === 2 ? "aes-gcm" : bad("UNSUPPORTED_PROTECTION", `Unsupported protection flag ${protBits}`),
-		embed: embedBits === 0 ? "pixels" : embedBits === 1 ? "chunks" : bad("INVALID_SOURCE", `Unsupported embed flag ${embedBits}`),
+		compression:
+			compBits === 0
+				? "none"
+				: compBits === 1
+					? "deflate"
+					: bad(
+							"UNSUPPORTED_COMPRESSION",
+							`Unsupported compression flag ${compBits}`,
+						),
+		protection:
+			protBits === 0
+				? "none"
+				: protBits === 1
+					? "xor"
+					: protBits === 2
+						? "aes-gcm"
+						: bad(
+								"UNSUPPORTED_PROTECTION",
+								`Unsupported protection flag ${protBits}`,
+							),
+		embed:
+			embedBits === 0
+				? "pixels"
+				: embedBits === 1
+					? "chunks"
+					: bad("INVALID_SOURCE", `Unsupported embed flag ${embedBits}`),
 	};
 }
 
@@ -1152,9 +1319,12 @@ function jsonDec(v) {
 function toBytes(v) {
 	if (v instanceof Uint8Array) return v;
 	if (v instanceof ArrayBuffer) return new Uint8Array(v);
-	if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+	if (ArrayBuffer.isView(v))
+		return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
 	if (typeof v === "string") return textEncoder.encode(v);
-	throw new TypeError("Expected Uint8Array, ArrayBuffer, TypedArray, or string");
+	throw new TypeError(
+		"Expected Uint8Array, ArrayBuffer, TypedArray, or string",
+	);
 }
 
 async function toBytesAsync(v) {
@@ -1192,7 +1362,10 @@ function readU16(bytes, at) {
 }
 
 function readU32(bytes, at) {
-	return bytes[at] * 0x1000000 + ((bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]);
+	return (
+		bytes[at] * 0x1000000 +
+		((bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3])
+	);
 }
 
 function writeAscii(bytes, at, text) {
@@ -1243,7 +1416,7 @@ const CRC = (() => {
 	for (let i = 0; i < 256; i += 1) {
 		let c = i;
 		for (let j = 0; j < 8; j += 1) {
-			c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+			c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
 		}
 		table[i] = c >>> 0;
 	}
@@ -1259,10 +1432,10 @@ function crc32(bytes) {
 }
 
 async function pngpack(dataOrImage, image, options) {
-	if (arguments.length >= 3) {
+	if (options !== undefined) {
 		return encode(dataOrImage, { ...(options ?? {}), sourcePng: image });
 	}
-	if (arguments.length === 2 && isCarrierSource(image)) {
+	if (image !== undefined && isCarrierSource(image)) {
 		return encode(dataOrImage, { ...(options ?? {}), sourcePng: image });
 	}
 	if (isImageLike(dataOrImage)) {
